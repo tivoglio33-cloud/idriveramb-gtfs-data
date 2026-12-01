@@ -1,12 +1,12 @@
 {
- "generado": "2026-11-30 12:54:28",
+ "generado": "2026-12-01 20:34:49",
  "fuente": "AMB - Àrea Metropolitana de Barcelona (GTFS de dades obertes)",
  "gtfs": {
-  "inicio": "20261130",
-  "fin": "20261205",
-  "version": "20261130"
+  "inicio": "20261201",
+  "fin": "20261206",
+  "version": "20261201"
  },
  "companias": 11,
  "lineas": 140,
- "paradas": 3582
+ "paradas": 3584
 }
