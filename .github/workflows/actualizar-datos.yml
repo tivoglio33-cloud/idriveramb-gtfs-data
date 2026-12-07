@@ -1,7 +1,9 @@
 name: Actualizar datos AMB
 
-# Descarga el GTFS del AMB, lo procesa con scripts/procesar.js y guarda
-# en la carpeta datos/ los archivos que usa la app iDriverAMB.
+# Descarga el GTFS del portal de T-mobilitat, saca la parte del AMB
+# (scripts/extraer-amb.js), lo procesa con scripts/procesar.js y guarda
+# en la carpeta datos/ los archivos que usa la app iDriverAMB, más
+# datos/rt_viajes.json para el tiempo real (lo usa el Worker idriverbcn-api).
 # Solo hace commit si los datos han cambiado.
 
 on:
@@ -29,31 +31,24 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Descargar GTFS del AMB
+      - name: Descargar GTFS (portal de T-mobilitat)
+        # 07/12/2026: el AMB cerró su GTFS de siempre (www.ambmobilitat.cat/
+        # OpenData/google_transit.zip da 401). Los mismos datos están ahora en
+        # el portal de datos abiertos de T-mobilitat, que junta todos los
+        # operadores de Cataluña en un solo GTFS. scripts/extraer-amb.js se
+        # queda solo con lo del AMB y le quita el "AMB_" de delante de cada
+        # código, para que todo quede igual que antes.
         run: |
           set -e
-          HOST="www.ambmobilitat.cat"
-          URL="https://$HOST/OpenData/google_transit.zip"
-          if ! curl -fsSL --retry 3 --retry-delay 10 -o /tmp/amb.zip "$URL"; then
-            # El servidor del AMB no envia el certificado intermedio.
-            # Lo descargamos de la direccion que viene en su propio certificado
-            # (campo "CA Issuers") y reintentamos con el, sin quitar la seguridad.
-            echo "Certificado incompleto en $HOST: buscando el certificado intermedio..."
-            openssl s_client -connect "$HOST:443" -servername "$HOST" </dev/null 2>/dev/null \
-              | openssl x509 > /tmp/hoja.pem
-            AIA=$(openssl x509 -in /tmp/hoja.pem -noout -text \
-              | grep -o 'CA Issuers - URI:[^[:space:]]*' | head -1 | sed 's/.*URI://')
-            echo "Intermedio en: $AIA"
-            curl -fsSL -o /tmp/intermedio.crt "$AIA"
-            openssl x509 -inform DER -in /tmp/intermedio.crt -out /tmp/intermedio.pem 2>/dev/null \
-              || cp /tmp/intermedio.crt /tmp/intermedio.pem
-            cat /etc/ssl/certs/ca-certificates.crt /tmp/intermedio.pem > /tmp/cadena.pem
-            curl -fsSL --retry 3 --retry-delay 10 --cacert /tmp/cadena.pem -o /tmp/amb.zip "$URL"
-          fi
-          ls -la /tmp/amb.zip
-          mkdir -p /tmp/gtfs
-          unzip -o -q /tmp/amb.zip -d /tmp/gtfs
-          echo "Archivos del GTFS:"
+          URL="https://t-mobilitat.cat/opendata/static/download/WBL/"
+          curl -fsSL --retry 3 --retry-delay 20 --max-time 900 -o /tmp/tmobilitat.zip "$URL"
+          ls -la /tmp/tmobilitat.zip
+          mkdir -p /tmp/tmobilitat
+          unzip -o -q /tmp/tmobilitat.zip -d /tmp/tmobilitat
+          rm -f /tmp/tmobilitat.zip
+          node scripts/extraer-amb.js /tmp/tmobilitat /tmp/gtfs datos
+          rm -rf /tmp/tmobilitat
+          echo "Archivos del GTFS del AMB:"
           ls -la /tmp/gtfs
 
       - name: Procesar
@@ -62,7 +57,7 @@ jobs:
       - name: Guardar si hay cambios
         run: |
           git config user.name "idriveramb-bot"
-          git config user.email "idriveramb-bot@users.noreply.github.com"
+          git config user.email "$(git log -1 --format=%ae)"   # el mismo correo del último guardado
           git add datos
           # meta.json siempre cambia (lleva la hora). Solo cuenta si cambia algo mas.
           if git diff --cached --quiet -- datos ':(exclude)datos/meta.json'; then
