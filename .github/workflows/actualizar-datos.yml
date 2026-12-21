@@ -41,7 +41,7 @@ jobs:
         run: |
           set -e
           URL="https://t-mobilitat.cat/opendata/static/download/WBL/"
-          curl -fsSL --retry 3 --retry-delay 20 --max-time 900 -o /tmp/tmobilitat.zip "$URL"
+          curl -fsSL --http1.1 --retry 4 --retry-all-errors --retry-delay 30 --max-time 900 -o /tmp/tmobilitat.zip "$URL"
           ls -la /tmp/tmobilitat.zip
           mkdir -p /tmp/tmobilitat
           unzip -o -q /tmp/tmobilitat.zip -d /tmp/tmobilitat
